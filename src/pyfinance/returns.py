@@ -103,9 +103,9 @@ class TSeries(pd.Series):
         ----------
         freq : str or None, default None
             A frequency string used to create an annualization factor.
-            If None, `self.freq` will be used.  If that is also None,
-            a frequency will be inferred.  If none can be inferred,
-            an exception is raised.
+            Defaults to `self.freq`, then the frequency of a DatetimeIndex.
+            If no supported frequency can be inferred for dated returns,
+            the elapsed calendar time is used.
 
             It may be any frequency string or anchored offset string
             recognized by Pandas, such as 'D', '5D', 'Q', 'Q-DEC', or
@@ -116,22 +116,27 @@ class TSeries(pd.Series):
         float
         """
 
-        if isinstance(self.index, pd.DatetimeIndex):
-            # TODO: Could be more granular here,
-            #       for cases with < day frequency.
+        freq = freq if freq is not None else self.freq
+        if freq is not None:
+            factor = utils.get_anlz_factor(freq)
+        elif isinstance(self.index, pd.DatetimeIndex):
+            inferred = self.index.freqstr or self.index.inferred_freq
+            try:
+                factor = abs(utils.get_anlz_factor(inferred)) if inferred else None
+            except (KeyError, ValueError):
+                # Some pandas offsets have no corresponding annualization factor.
+                factor = None
+        else:
+            raise FrequencyError(
+                "Must specify a `freq` when a datetime-like index is not used."
+            )
+
+        if factor is None:
             td = self.index[-1] - self.index[0]
             n = td.total_seconds() / SECS_PER_CAL_YEAR
         else:
-            # We don't have a datetime-like Index, so assume
-            # periods/dates are consecutive and simply count them.
-            # We do, however, need an explicit frequency.
-            freq = freq if freq is not None else self.freq
-            if freq is None:
-                raise FrequencyError(
-                    "Must specify a `freq` when a datetime-like index is not used."
-                )
-
-            n = len(self) / utils.get_anlz_factor(freq)
+            # N period-end returns span N periods, but only N - 1 date gaps.
+            n = len(self) / factor
         return nanprod(self.ret_rels()) ** (1.0 / n) - 1.0
 
     def anlzd_stdev(self, ddof=0, freq=None, **kwargs):

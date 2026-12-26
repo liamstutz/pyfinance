@@ -32,6 +32,31 @@ def test_tseries_anlzd_ret_with_datetime_index(monthly_returns: TSeries):
     assert -1.0 < r < 1.0  # plausible range for synthetic data
 
 
+def test_anlzd_ret_counts_the_first_monthly_return():
+    values = np.tile([0.012, 1.038 ** (1 / 6) / 1.012 - 1], 6)
+    dates = pd.date_range("2015-01-31", periods=12, freq="ME")
+    dated = TSeries(values, index=dates, freq="ME")
+
+    assert np.isclose(dated.anlzd_ret(), 0.038)
+    assert dated.sharpe_ratio(0.04) < 0
+
+
+def test_anlzd_ret_infers_periods_without_frequency_metadata():
+    dates = pd.date_range("2020-03-31", periods=8, freq="QE")
+    values = np.full(8, 0.01)
+    dated = TSeries(values, index=pd.DatetimeIndex(dates.tolist()))
+
+    assert np.isclose(dated.anlzd_ret(), 1.01**4 - 1)
+
+
+def test_anlzd_ret_retains_elapsed_time_for_irregular_dates():
+    dates = pd.to_datetime(["2020-01-01", "2020-01-15", "2021-01-01"])
+    dated = TSeries([0.01, 0.02, 0.03], index=dates)
+
+    expected = (1.01 * 1.02 * 1.03) ** (365.25 / 366) - 1
+    assert np.isclose(dated.anlzd_ret(), expected)
+
+
 def test_tseries_anlzd_stdev_is_positive(monthly_returns: TSeries):
     vol = monthly_returns.anlzd_stdev(freq="ME")
     assert vol > 0
