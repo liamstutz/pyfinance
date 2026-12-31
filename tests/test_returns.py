@@ -301,3 +301,39 @@ class TestMiscTSeriesHelpers:
     ):
         assert np.isfinite(daily_returns.tstat_alpha(daily_benchmark))
         assert np.isfinite(daily_returns.tstat_beta(daily_benchmark))
+
+
+@pytest.mark.parametrize("kind", ["tseries", "series", "array"])
+def test_capture_ratio_uses_both_market_directions(kind):
+    dates = pd.date_range("2024-01-01", periods=4)
+    returns = TSeries([0.10, -0.05, 0.10, -0.05], index=dates)
+    values = np.array([0.05, -0.10, 0.05, -0.10])
+    if kind == "array":
+        benchmark = values
+    elif kind == "series":
+        benchmark = pd.Series(values, index=dates)
+    else:
+        benchmark = TSeries(values, index=dates)
+
+    assert returns.capture_ratio(benchmark) == pytest.approx(4.0)
+    assert returns.capture_ratio(benchmark, compare_op="gt") == pytest.approx(1.0)
+
+
+def test_capture_ratio_threshold_and_custom_operators():
+    returns = TSeries([0.12, 0.03, -0.05])
+    benchmark = TSeries([0.06, 0.01, -0.10])
+    expected_down = (np.sqrt(1.03 * 0.95) - 1) / (np.sqrt(1.01 * 0.90) - 1)
+    ratio = returns.capture_ratio(benchmark, threshold=0.01, compare_op=["gt", "le"])
+    assert ratio == pytest.approx(2 / expected_down)
+
+
+def test_market_filter_pairs_observations_by_date():
+    dates = pd.date_range("2024-01-01", periods=4)
+    returns = TSeries([0.10, -0.05, 0.20, -0.15], index=dates)
+    benchmark = TSeries([0.05, -0.10, 0.15, -0.20], index=dates)
+
+    up, market = returns.upmarket_filter(benchmark[::-1], include_benchmark=True)
+    pd.testing.assert_series_equal(up, returns.iloc[::2])
+    pd.testing.assert_series_equal(market, benchmark.iloc[::2])
+    with pytest.raises(ValueError, match="index"):
+        returns.down_capture(benchmark.shift(freq="D"))

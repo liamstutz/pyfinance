@@ -267,7 +267,7 @@ class TSeries(pd.Series):
             Comparison operator used to compare to `threshold`.
             If a sequence, the two elements are passed to
             `self.up_capture()` and `self.down_capture()`, respectively.
-            If `str`, indicates the comparison operater used in
+            If `str`, indicates the comparison operator used in
             both method calls.
 
         Returns
@@ -275,7 +275,7 @@ class TSeries(pd.Series):
         float
         """
 
-        if isinstance(compare_op(tuple, list)):
+        if isinstance(compare_op, (tuple, list)):
             op1, op2 = compare_op
         else:
             op1, op2 = compare_op, compare_op
@@ -1172,8 +1172,23 @@ class TSeries(pd.Series):
 
     def _mkt_filter(self, benchmark, threshold, compare_op, include_benchmark=False):
         benchmark = _try_to_squeeze(benchmark)
-        if not isinstance(benchmark, (TFrame, TSeries)):
-            raise ValueError("`benchmark` must be TFrame or TSeries.")
+        if isinstance(benchmark, np.ndarray) and benchmark.ndim == 1:
+            benchmark = TSeries(benchmark, index=self.index)
+        elif isinstance(benchmark, pd.Series):
+            if not benchmark.index.equals(self.index):
+                # Pair by period before converting the comparison to a positional mask.
+                if (
+                    len(benchmark) != len(self)
+                    or not benchmark.index.is_unique
+                    or not self.index.is_unique
+                    or not self.index.isin(benchmark.index).all()
+                ):
+                    raise ValueError("Benchmark index must match the returns index.")
+                benchmark = benchmark.reindex(self.index)
+            if not isinstance(benchmark, TSeries):
+                benchmark = TSeries(benchmark)
+        else:
+            raise ValueError("`benchmark` must be a Series or one-dimensional array.")
         # Use the dunder method to be NumPy-compatible.
         compare_op = getattr(benchmark, "{0}{1}{0}".format("__", compare_op))
         mask = compare_op(threshold).values

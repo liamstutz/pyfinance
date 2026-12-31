@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `TSeries.capture_ratio` now accepts the default operator pair, a list,
+  or a shared operator. Market filters pair Series by index and accept
+  one-dimensional NumPy benchmarks in observation order.
+
 ### Changed
 
 - `LICENSE.txt` renamed to `LICENSE`; copyright years updated to 2017–2026; author name normalized to "Brad Solomon".
