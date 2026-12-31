@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Sharpe, Treynor and M-squared now annualize one-dimensional arrays of
+  periodic risk-free returns on the portfolio index before computing
+  the scalar metric.
+
 ### Changed
 
 - `LICENSE.txt` renamed to `LICENSE`; copyright years updated to 2017–2026; author name normalized to "Brad Solomon".

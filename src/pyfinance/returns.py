@@ -651,11 +651,12 @@ class TSeries(pd.Series):
         ----------
         benchmark : {pd.Series, TSeries, 1d np.ndarray}
             The benchmark security to which `self` is compared.
-        rf : {float, TSeries, pd.Series}, default 0.02
+        rf : {float, TSeries, pd.Series, 1d np.ndarray}, default 0.02
             If float, this represents an *compounded annualized*
             risk-free rate; 2.0% is the default.
-            If a TSeries or pd.Series, this represents a time series
-            of periodic returns to a risk-free security.
+            Series contain periodic risk-free returns aligned by index.
+            A one-dimensional array supplies one periodic return per
+            observation in the same order as the portfolio.
 
             To download a risk-free rate return series using
             3-month US T-bill yields, see:`pyfinance.datasets.load_rf`.
@@ -884,11 +885,12 @@ class TSeries(pd.Series):
 
         Parameters
         ----------
-        rf : {float, TSeries, pd.Series}, default 0.02
+        rf : {float, TSeries, pd.Series, 1d np.ndarray}, default 0.02
             If float, this represents an *compounded annualized*
             risk-free rate; 2.0% is the default.
-            If a TSeries or pd.Series, this represents a time series
-            of periodic returns to a risk-free security.
+            Series contain periodic risk-free returns aligned by index.
+            A one-dimensional array supplies one periodic return per
+            observation in the same order as the portfolio.
 
             To download a risk-free rate return series using
             3-month US T-bill yields, see:`pyfinance.datasets.load_rf`.
@@ -973,11 +975,12 @@ class TSeries(pd.Series):
         ----------
         benchmark : {pd.Series, TSeries, 1d np.ndarray}
             The benchmark security to which `self` is compared.
-        rf : {float, TSeries, pd.Series}, default 0.02
+        rf : {float, TSeries, pd.Series, 1d np.ndarray}, default 0.02
             If float, this represents an *compounded annualized*
             risk-free rate; 2.0% is the default.
-            If a TSeries or pd.Series, this represents a time series
-            of periodic returns to a risk-free security.
+            Series contain periodic risk-free returns aligned by index.
+            A one-dimensional array supplies one periodic return per
+            observation in the same order as the portfolio.
 
             To download a risk-free rate return series using
             3-month US T-bill yields, see:`pyfinance.datasets.load_rf`.
@@ -1182,21 +1185,19 @@ class TSeries(pd.Series):
         return self.loc[mask], benchmark.loc[mask]
 
     def _validate_rf(self, rf):
-        if not isinstance(rf, Number):
-            if isinstance(rf, np.ndarray):
-                if len(rf) != len(self):
-                    raise ValueError(
-                        "When passed as a NumPy array,"
-                        "`rf` must be of equal length"
-                        " as `self`. to enable alignment."
-                    )
-                    rf = TSeries(rf, freq=self.freq)
-            else:
-                rf = rf.reindex(self.index)
-                if isinstance(rf, pd.Series):
-                    rf = TSeries(rf, freq=self.freq)
-                rf = rf.anlzd_ret()
-        return rf
+        if isinstance(rf, Number):
+            return rf
+        if isinstance(rf, np.ndarray):
+            if rf.ndim != 1 or len(rf) != len(self):
+                raise ValueError(
+                    "`rf` must be a one-dimensional array with one return per observation."
+                )
+            rf = TSeries(rf, index=self.index, freq=self.freq)
+        else:
+            rf = rf.reindex(self.index)
+            if isinstance(rf, pd.Series):
+                rf = TSeries(rf, freq=self.freq)
+        return rf.anlzd_ret()
 
     def _try_get_freq(self):
         if self.freq is None:

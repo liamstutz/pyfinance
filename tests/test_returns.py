@@ -282,6 +282,31 @@ class TestMiscTSeriesHelpers:
         # Both return same-length series; small returns => arith ≈ geom.
         assert len(a) == len(g) == len(daily_returns)
 
+    @pytest.mark.parametrize("method", ["sharpe_ratio", "treynor_ratio", "msquared"])
+    def test_periodic_risk_free_array(self, method, daily_returns, daily_benchmark):
+        rates = np.linspace(0.0001, 0.0003, len(daily_returns))
+        annual = TSeries(rates, index=daily_returns.index).anlzd_ret()
+        args = () if method == "sharpe_ratio" else (daily_benchmark,)
+        metric = getattr(daily_returns, method)
+        result = metric(*args, rf=rates)
+        assert np.isscalar(result)
+        assert result == pytest.approx(metric(*args, rf=annual))
+        shuffled = pd.Series(rates, index=daily_returns.index).iloc[::-1]
+        assert result == pytest.approx(metric(*args, rf=shuffled))
+
+    def test_risk_free_array_with_explicit_frequency(self):
+        returns = TSeries([0.03, -0.01, 0.05, 0.01], freq="QE")
+        rates = np.array([0.01, 0.002, 0.004, 0.005])
+        annual = np.prod(1 + rates) - 1
+        result = returns.sharpe_ratio(rf=rates)
+        assert np.isscalar(result)
+        assert result == pytest.approx(returns.sharpe_ratio(rf=annual))
+
+    @pytest.mark.parametrize("shape", [(2,), (60, 1), (60, 2)])
+    def test_invalid_risk_free_array(self, monthly_returns, shape):
+        with pytest.raises(ValueError, match="rf"):
+            monthly_returns.sharpe_ratio(rf=np.zeros(shape))
+
     def test_treynor_ratio_finite(
         self, daily_returns: TSeries, daily_benchmark: TSeries
     ):
