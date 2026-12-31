@@ -59,7 +59,6 @@ __all__ = [
     "Strip",
 ]
 
-import itertools
 import warnings
 from collections import OrderedDict
 from typing import Literal
@@ -213,7 +212,11 @@ class BSM:
 
         There is no closed-form inverse of BSM-value as a function of sigma,
         so start at an anchoring volatility level from Brenner & Subrahmanyam
-        (1988) and work iteratively from there.
+        (1988) and work iteratively from there. Prices broadcast against
+        the contract inputs. Each contract stops at the requested absolute
+        price precision or after iters updates. Prices at the discounted
+        intrinsic value return zero. Prices outside the finite-volatility
+        range return NaN.
 
         Resources
         ---------
@@ -221,21 +224,42 @@ class BSM:
             Standard Deviation, 1988.
         """
 
-        vol = np.sqrt(2.0 * np.pi / self.T) * (value / self.S0)
-        for _ in itertools.repeat(None, iters):  # Faster than range
-            opt = BSM(
-                S0=self.S0,
-                K=self.K,
-                T=self.T,
-                r=self.r,
-                sigma=vol,
-                kind=self.kind,
-            )
-            diff = value - opt.value()
-            if abs(diff) < precision:
-                return vol
-            vol = vol + diff / opt.vega()
-        return vol
+        spot, strike, expiry, rate, price = np.broadcast_arrays(
+            self.S0, self.K, self.T, self.r, value
+        )
+        discounted = strike * np.exp(-rate * expiry)
+        if self.kind == "call":
+            upper, intrinsic = spot, np.maximum(spot - discounted, 0)
+        else:
+            upper, intrinsic = discounted, np.maximum(discounted - spot, 0)
+        valid = (price > intrinsic) & (price < upper)
+        scale = 1.0 / np.sqrt(expiry)
+        # Bound the starting total volatility for extreme premiums so
+        # computing d1 cannot divide by a vanishing initial guess.
+        guess = np.sqrt(2 * np.pi) * np.where(valid, price, 0.0) / spot
+        vol = scale * np.clip(guess, np.finfo(float).eps, 2.0)
+        low = np.zeros_like(vol)
+        high = np.full_like(vol, np.inf)
+
+        for _ in range(iters):
+            opt = BSM(spot, strike, expiry, rate, vol, self.kind)
+            diff = price - opt.value()
+            active = valid & (np.abs(diff) >= precision)
+            if not np.any(active):
+                break
+            low = np.where(active & (diff > 0), vol, low)
+            high = np.where(active & (diff < 0), vol, high)
+
+            # Near-zero vega can send Newton outside the bracket. Bisect
+            # instead, expanding the search until we have an upper bound.
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                step = vol + diff / opt.vega()
+            limit = np.where(np.isfinite(high), high, np.maximum(2 * vol, scale))
+            candidate = np.where((step > low) & (step < limit), step, (low + limit) / 2)
+            vol = np.where(active, candidate, vol)
+
+        result = np.where(price == intrinsic, 0.0, np.where(valid, vol, np.nan))
+        return result[()]
 
     def summary(self, name=None):
         return OrderedDict(

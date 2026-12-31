@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `BSM.implied_vol` now solves broadcast arrays of contracts and prices
+  independently, with a fallback for unstable steps at low vega.
+
 ### Changed
 
 - `LICENSE.txt` renamed to `LICENSE`; copyright years updated to 2017–2026; author name normalized to "Brad Solomon".

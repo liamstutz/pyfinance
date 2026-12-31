@@ -123,6 +123,41 @@ class TestBSMExtras:
         iv = bsm.implied_vol(price)
         assert np.isclose(iv, sigma, atol=1e-4)
 
+    def test_implied_vol_broadcasts_strikes_and_expiries(self):
+        strikes = np.array([85.0, 100.0, 125.0])
+        expiries = np.array([[0.25], [1.0]])
+        sigma = np.array([[0.35, 0.22, 0.28], [0.16, 0.2, 0.26]])
+        for kind in ("call", "put"):
+            bsm = options.BSM(100, strikes, expiries, 0.03, sigma, kind)
+            prices = bsm.value()
+            result = bsm.implied_vol(prices, precision=1e-10)
+            np.testing.assert_allclose(result, sigma, atol=1e-8)
+            np.testing.assert_array_equal(bsm.value(), prices)
+
+    def test_implied_vol_scalar_price_across_strikes(self):
+        bsm = options.BSM(100, np.array([100, 110, 120]), 1, 0.04, 0.2)
+        result = bsm.implied_vol(10.0)
+        assert result.shape == (3,)
+        repriced = options.BSM(100, bsm.K, 1, 0.04, result).value()
+        np.testing.assert_allclose(repriced, 10.0, atol=1e-5)
+
+    def test_implied_vol_small_vega(self):
+        # The initial guess can price a far out-of-the-money call at zero.
+        bsm = options.BSM(100, 140, 0.25, 0.01, 0.25)
+        with np.errstate(divide="raise", invalid="raise"):
+            result = bsm.implied_vol(bsm.value(), precision=1e-10)
+        assert np.isscalar(result)
+        assert np.isclose(result, 0.25)
+
+    def test_implied_vol_price_bounds_are_elementwise(self):
+        for kind in ("call", "put"):
+            bsm = options.BSM(100, 100, 1, 0, 0.2, kind)
+            prices = np.array([0.0, bsm.value(), -1.0, 100.0, np.nan])
+            result = bsm.implied_vol(prices)
+            np.testing.assert_allclose(
+                result, [0, 0.2, np.nan, np.nan, np.nan], atol=1e-5
+            )
+
 
 class TestButterflyAndCondor:
     def test_long_call_butterfly_peak_at_middle_strike(self):
