@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from sklearn.datasets import make_regression
+from statsmodels.regression.linear_model import OLS as StatsmodelsOLS
 
 from pyfinance import ols
 from pyfinance.ols import OLS, RollingOLS, PandasRollingOLS
@@ -1096,3 +1097,41 @@ def test_rolling_single_predictor_beta_shape():
     r = ols.RollingOLS(y=df["B"], x=df["A"], window=3, has_const=False, use_const=False)
     assert r.solution.ndim == 2
     assert r.solution.shape == (3, 1)
+
+
+@pytest.mark.parametrize("predictors", [1, 2])
+@pytest.mark.parametrize("rolling", [False, True])
+def test_no_intercept_inference(predictors, rolling):
+    """Compare through-origin fits with independent statsmodels regressions."""
+    rng = np.random.default_rng(42)
+    x = rng.normal(loc=1.0, size=(16, predictors))
+    y = x.sum(axis=1) + rng.normal(size=len(x))
+    if predictors == 1:
+        x = x[:, 0]
+    window = 8 if rolling else len(y)
+    if rolling:
+        model = RollingOLS(y, x, window=window, use_const=False)
+    else:
+        model = OLS(y, x, use_const=False)
+
+    assert model.df_reg == predictors
+    assert model.df_tot == window
+    assert model.df_err == window - predictors
+    for start in range(len(y) - window + 1):
+        rows = slice(start, start + window)
+        fit = StatsmodelsOLS(y[rows], x[rows], hasconst=False).fit()
+        for name, expected in (
+            ("ss_tot", fit.uncentered_tss),
+            ("ss_reg", fit.ess),
+            ("std_err", np.sqrt(fit.mse_resid)),
+            ("fstat", fit.fvalue),
+            ("fstat_sig", fit.f_pvalue),
+            ("rsq_adj", fit.rsquared_adj),
+            ("se_beta", fit.bse),
+            ("tstat_beta", fit.tvalues),
+            ("pvalue_beta", fit.pvalues),
+        ):
+            actual = getattr(model, name)
+            if rolling:
+                actual = actual[start]
+            np.testing.assert_allclose(actual, expected, atol=1e-12, err_msg=name)

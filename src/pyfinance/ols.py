@@ -100,7 +100,7 @@ def _check_constant_params(a, has_const=False, use_const=True, rtol=1e-05, atol=
     elif not any((has_const, use_const)):
         if _confirm_constant(a):
             raise ValueError("Data already contains a constant; specify has_const=True")
-        k = a.shape[-1]
+        k = 1 if a.ndim == 1 else a.shape[-1]
     elif not has_const and use_const:
         # Also run a quick check to confirm that `a` is *not* ~N(0,1).
         #     In this case, constant should be zero. (exclude it entirely)
@@ -225,8 +225,8 @@ class OLS:
 
     @property
     def df_tot(self):
-        """Total degrees of freedom, n - 1."""
-        return self.n - 1
+        """Total degrees of freedom, n - 1 with an intercept or n without."""
+        return self.n - 1 if self.use_const else self.n
 
     @property
     def df_reg(self):
@@ -235,8 +235,8 @@ class OLS:
 
     @property
     def df_err(self):
-        """Residual degrees of freedom. n - k - 1."""
-        return self.n - self.k - 1
+        """Residual degrees of freedom, total minus model."""
+        return self.df_tot - self.df_reg
 
     @property
     def durbin_watson(self):
@@ -304,8 +304,7 @@ class OLS:
         """
         if self.use_const:
             return self.ss_reg / self.ss_tot
-        ss_tot_uncentered = np.sum(np.square(self.y), axis=0)
-        return 1.0 - self.ss_err / ss_tot_uncentered
+        return 1.0 - self.ss_err / self.ss_tot
 
     @property
     def rsq_adj(self):
@@ -327,7 +326,7 @@ class OLS:
         x = np.atleast_2d(self.x)
         err = np.atleast_1d(self.ms_err)
         se = np.sqrt(np.diagonal(np.linalg.inv(x.T @ x)) * err[:, None])
-        return np.squeeze(se)
+        return se[0]
 
     @property
     def se_alpha(self):
@@ -342,12 +341,14 @@ class OLS:
     @property
     def ss_tot(self):
         """Total sum of squares."""
-        return np.sum(np.square(self.y - self.ybar), axis=0)
+        values = self.y - self.ybar if self.use_const else self.y
+        return np.sum(np.square(values), axis=0)
 
     @property
     def ss_reg(self):
         """Sum of squares of the regression."""
-        return np.sum(np.square(self.predicted - self.ybar), axis=0)
+        values = self.predicted - self.ybar if self.use_const else self.predicted
+        return np.sum(np.square(values), axis=0)
 
     @property
     def ss_err(self):
@@ -453,8 +454,8 @@ class RollingOLS:
 
     @property
     def _df_tot(self):
-        """Total degrees of freedom, n - 1."""
-        return self.n - 1
+        """Total degrees of freedom, n - 1 with an intercept or n without."""
+        return self.n - 1 if self.use_const else self.n
 
     @property
     def _df_reg(self):
@@ -463,8 +464,8 @@ class RollingOLS:
 
     @property
     def _df_err(self):
-        """Residual degrees of freedom. n - k - 1."""
-        return self.n - self.k - 1
+        """Residual degrees of freedom, total minus model."""
+        return self._df_tot - self._df_reg
 
     @property
     def _std_err(self):
@@ -502,17 +503,18 @@ class RollingOLS:
     @cached_property
     def _ss_tot(self):
         """Total sum of squares."""
-        return np.sum(
-            np.square(self.ywins - np.expand_dims(self._ybar, axis=-1)), axis=1
-        )
+        values = self.ywins
+        if self.use_const:
+            values = values - self._ybar[:, None]
+        return np.sum(np.square(values), axis=1)
 
     @cached_property
     def _ss_reg(self):
         """Sum of squares of the regression."""
-        return np.sum(
-            np.square(self._predicted - np.expand_dims(self._ybar, axis=1)),
-            axis=1,
-        )
+        values = self._predicted
+        if self.use_const:
+            values = values - self._ybar[:, None]
+        return np.sum(np.square(values), axis=1)
 
     @cached_property
     def _ss_err(self):
@@ -527,8 +529,7 @@ class RollingOLS:
         """
         if self.use_const:
             return self._ss_reg / self._ss_tot
-        ss_tot_uncentered = np.sum(np.square(self.ywins), axis=1)
-        return 1.0 - self._ss_err / ss_tot_uncentered
+        return 1.0 - self._ss_err / self._ss_tot
 
     @property
     def _rsq_adj(self):
@@ -568,7 +569,7 @@ class RollingOLS:
             axis1=1,
             axis2=2,
         )
-        return np.squeeze(np.sqrt(t1 * err))
+        return np.sqrt(t1 * err)
 
     @property
     def _se_alpha(self):
@@ -629,7 +630,7 @@ class RollingOLS:
 
     @property
     def df_tot(self):
-        """Total degrees of freedom, n - 1."""
+        """Total degrees of freedom, n - 1 with an intercept or n without."""
         return self._df_tot
 
     @property
@@ -639,7 +640,7 @@ class RollingOLS:
 
     @property
     def df_err(self):
-        """Residual degrees of freedom. n - k - 1."""
+        """Residual degrees of freedom, total minus model."""
         return self._df_err
 
     @property

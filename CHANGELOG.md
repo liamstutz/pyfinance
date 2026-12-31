@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LICENSE.txt` renamed to `LICENSE`; copyright years updated to 2017–2026; author name normalized to "Brad Solomon".
 
+### Fixed
+
+- `OLS` and `RollingOLS` now use uncentered sums of squares and the
+  correct residual degrees of freedom when fitting without an intercept.
+  Single-predictor fits count one regressor and retain its standard error.
+
 ## [2.0.2] - 2026-04-19
 
 ### Fixed
